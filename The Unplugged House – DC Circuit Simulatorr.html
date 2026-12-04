@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Unplugged House | DC Circuit Simulator</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#0b1f3a;--mut:#5b6b80;--line:#cdd7e4;--act:#1f7bff;--ok:#128a43;--open:#c26d00;--bad:#c62828;--gray:#5b6b80;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#08121f;--card:#0f1e33;--ink:#e8eef7;--mut:#9fb0c6;--line:#27405f;--gray:#8fa3bd}}
+:root[data-theme="dark"]{--bg:#08121f;--card:#0f1e33;--ink:#e8eef7;--mut:#9fb0c6;--line:#27405f;--gray:#8fa3bd}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px}
+header{background:#0b1f3a;color:#fff;padding:12px 14px}
+header h1{font-size:17px;margin:0}header p{margin:4px 0 0;font-size:12px;opacity:.85}
+main{padding:10px;max-width:1100px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.warn{border-left:4px solid var(--open);font-size:12.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;font:inherit}
+button.on{background:var(--act);color:#fff;border-color:var(--act)}
+input[type=range]{width:100%;min-height:32px}
+.grid{display:grid;gap:10px}.split .grid{grid-template-columns:1fr}
+@media(min-width:800px){.split .grid{grid-template-columns:1fr 1fr}}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--ink);font-size:9px}
+.wall{fill:none;stroke:var(--ink);stroke-width:2.5}
+.room{fill:var(--card)}
+.pos{stroke:var(--act)}.neg{stroke:var(--gray)}
+.w{fill:none;stroke-width:2.5}
+.flow{stroke-dasharray:6 6;animation:fl 1s linear infinite}
+@keyframes fl{to{stroke-dashoffset:-12}}
+@media(prefers-reduced-motion:reduce){.flow{animation:none}}
+.v-wiring #arch{opacity:.2}.v-xray #arch{opacity:.45}
+.v-normal #wire{display:none}
+.v-circuit #plan{display:none}
+.v-normal #cir,.v-wiring #cir,.v-xray #cir{display:none}
+.dim{opacity:.18}
+.sel{stroke-width:4!important;filter:drop-shadow(0 0 3px var(--act))}
+.hit{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{padding:4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+.b{display:inline-block;padding:1px 7px;border-radius:9px;color:#fff;font-size:11px;font-weight:600}
+.VERIFIED{background:var(--ok)}.WARNING{background:var(--open)}.ERROR{background:var(--bad)}.NA{background:var(--gray)}
+.leg span{font-size:12px;display:inline-flex;align-items:center;gap:4px;margin-right:8px}
+.leg i{width:14px;height:4px;display:inline-block}
+.scroll{overflow-x:auto}
+</style></head>
+<body>
+<header><h1>THE UNPLUGGED HOUSE · DC Circuit Simulator</h1><p>ILLUSTRATIVE LOW-VOLTAGE DC WIRING MODEL</p></header>
+<main id="app" class="v-normal">
+<div class="card warn"><b>Educational disclaimer:</b> an idealized low-voltage DC model with +DC and −DC conductors. It is not a residential AC mains installation and has no live, neutral or protective earth.</div>
+<div class="card">
+<div class="row" id="modeRow"></div>
+<div class="row" style="margin-top:8px"><label for="vs">Supply <b id="vl"></b> V</label><input id="vs" type="range" min="1" max="24" step="1" aria-label="Supply voltage"></div>
+<div class="row" style="margin-top:8px">
+<select id="view" aria-label="Viewing mode"><option value="normal">Normal House</option><option value="wiring">Hidden Wiring</option><option value="xray">X-Ray House</option><option value="circuit">Circuit Diagram</option><option value="split">Split Comparison</option></select>
+<select id="room" aria-label="Room filter"><option value="all">All Rooms</option><option>Living Room</option><option>Bedroom</option><option>Kitchen</option><option>Bathroom</option><option>Dining Area</option></select>
+<button data-act="reset">Reset</button></div></div>
+<div class="grid" id="views">
+<div class="card" id="plan"><svg id="svgPlan" viewBox="0 0 620 380" role="img" aria-label="House floor plan"></svg></div>
+<div class="card" id="cir"><svg id="svgCir" viewBox="0 0 640 270" role="img" aria-label="Circuit diagram"></svg></div>
+</div>
+<div class="card leg"><span><i style="background:var(--act)"></i>+DC / active</span><span><i style="background:var(--gray)"></i>−DC / inactive</span><span><i style="background:var(--open)"></i>open switch</span><span><i style="background:var(--bad)"></i>burned out</span><span><i style="background:var(--ok)"></i>normal</span></div>
+<div class="card" id="insp"></div>
+<div class="card"><b>Appliances</b><div class="scroll"><table id="tbl"></table></div></div>
+<div class="card"><b>Totals &amp; verification</b><div id="ver"></div></div>
+<div class="card" style="font-size:12px;color:var(--mut)">Assumptions: ideal source, zero wire resistance, resistive loads. Bathroom has no simulated DC loads.</div>
+</main>
+<script>
+"use strict";
+/* ---------- State ---------- */
+const DEF=[
+{id:"A1",n:"Ceiling Light",room:"Living Room",R:24,jb:1,sw:1,x:260,y:85},
+{id:"A2",n:"Living Room Fan",room:"Living Room",R:12,jb:1,sw:2,x:385,y:85,outlet:1},
+{id:"A3",n:"Television",room:"Living Room",R:8,jb:2,sw:3,x:345,y:170,outlet:1},
+{id:"A4",n:"Bedroom Light",room:"Bedroom",R:24,jb:3,sw:4,x:60,y:85},
+{id:"A5",n:"Bedroom Fan",room:"Bedroom",R:12,jb:3,sw:5,x:180,y:85,outlet:1},
+{id:"A6",n:"Refrigerator",room:"Kitchen",R:6,jb:4,sw:6,x:465,y:95,outlet:1},
+{id:"A7",n:"Kitchen Light",room:"Kitchen",R:24,jb:4,sw:7,x:560,y:95},
+{id:"A8",n:"Dining Light",room:"Dining Area",R:24,jb:5,sw:8,x:80,y:300}];
+const JB={1:[300,60],2:[300,140],3:[120,60],4:[512,60],5:[190,235]};
+const ROOMS=[["Bedroom",20,40,200,160],["Living Room",220,40,200,160],["Kitchen",420,40,180,160],["Dining Area",20,200,200,160],["Bathroom",220,200,200,160]];
+const MDP=[430,280];
+let S;
+function fresh(){return{mode:"parallel",V:12,view:"normal",room:"all",sel:null,apps:DEF.map(a=>({id:a.id,R:a.R,on:true,burned:false}))}}
+try{S=JSON.parse(localStorage.getItem("unplugged"))}catch(e){}
+if(!S||!S.apps||S.apps.length!==8)S=fresh();
+const save=()=>{try{localStorage.setItem("unplugged",JSON.stringify(S))}catch(e){}};
+const $=s=>document.querySelector(s);
+const f=(x,d=2)=>x==null?"N/A":(x===Infinity?"∞":(+x).toFixed(d));
+/* ---------- Calculation engine ---------- */
+function compute(mode,apps,V){
+ const r=apps.map(a=>({id:a.id,R:a.R,closed:a.on&&!a.burned,I:0,V:0,P:0}));
+ let I=0,Req;
+ if(mode==="series"){
+  const open=r.filter(x=>!x.closed);Req=r.reduce((s,x)=>s+x.R,0);
+  if(!open.length){I=V/Req;r.forEach(x=>{x.I=I;x.V=I*x.R;x.P=x.V*I})}
+  else{r.forEach(x=>{x.V=x.closed?0:(open.length===1?V:null)});Req=Infinity}
+ }else{
+  r.forEach(x=>{if(x.closed){x.I=V/x.R;x.V=V;x.P=V*x.I}});
+  I=r.reduce((s,x)=>s+x.I,0);Req=I>0?V/I:Infinity;
+ }
+ const Ps=V*I,Pa=r.reduce((s,x)=>s+x.P,0);
+ const jb={};for(let k=1;k<=5;k++){const mine=r.filter((x,i)=>DEF[i].jb===k);
+  const out=mode==="series"?I:mine.reduce((s,x)=>s+x.I,0);jb[k]={out,in:mode==="series"?I:out}}
+ const trunk=Object.values(jb).reduce((s,j)=>s+(mode==="series"?0:j.in),0);
+ const mdpIn=I,mdpOut=mode==="series"?I:trunk;
+ const floating=mode==="series"&&r.some(x=>!x.closed);
+ let kvl;
+ if(mode==="series")kvl=floating?null:Math.abs(V-r.reduce((s,x)=>s+x.V,0));
+ else kvl=Math.max(0,...r.filter(x=>x.closed).map(x=>Math.abs(V-x.V)));
+ const pI2R=r.reduce((s,x)=>s+(x.closed?x.I*x.I*x.R:0),0);
+ const pV2R=Req===Infinity?0:V*V/Req;
+ return{r,I,Req,Ps,Pa,jb,mdpIn,mdpOut,kvl,floating,pI2R,pV2R};
+}
+/* ---------- Renderers ---------- */
+function col(a,st){return a.burned?"var(--bad)":!a.on?"var(--open)":"var(--act)"}
+function door(x,y,h,l=30){return h?`<line x1="${x}" y1="${y}" x2="${x+l}" y2="${y}" stroke="var(--card)" stroke-width="5"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y+l}" stroke="var(--ink)" stroke-width="1.5"/><path d="M${x} ${y+l}A${l} ${l} 0 0 0 ${x+l} ${y}" fill="none" stroke="var(--mut)" stroke-dasharray="2 2"/>`:
+ `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+l}" stroke="var(--card)" stroke-width="5"/><line x1="${x}" y1="${y}" x2="${x+l}" y2="${y}" stroke="var(--ink)" stroke-width="1.5"/><path d="M${x+l} ${y}A${l} ${l} 0 0 1 ${x} ${y+l}" fill="none" stroke="var(--mut)" stroke-dasharray="2 2"/>`}
+function zig(x,y,c,h){const p=h?`M${x-12} ${y}l3 -5 6 10 6 -10 3 5`:`M${x} ${y-12}l-5 3 10 6 -10 6 5 3`;return`<path d="${p}" fill="var(--card)" stroke="${c}" stroke-width="2"/>`}
+function plan(c){
+ const sel=S.sel;let arch="",wire="";
+ ROOMS.forEach(([n,x,y,w,h])=>{arch+=`<g data-room="${n}"><rect class="room" x="${x}" y="${y}" width="${w}" height="${h}"/><rect class="wall" x="${x}" y="${y}" width="${w}" height="${h}"/><text x="${x+6}" y="${y+13}" font-weight="700">${n}</text>${n==="Bathroom"?`<text x="${x+10}" y="${y+85}" fill="var(--mut)">No simulated DC loads</text>`:""}</g>`});
+ arch+=door(330,40,1)+door(220,100,0)+door(420,100,0)+door(300,200,1)+door(100,200,1)+door(220,270,0)+`<text x="334" y="34">Entry</text>`;
+ const ap=S.apps;
+ DEF.forEach((d,i)=>{const a=ap[i],r=c.r[i],cl=col(a),on=r.closed&&r.I>0,[jx,jy]=JB[d.jb],cx=jx<d.x?(jx+d.x)/2:(jx+d.x)/2;
+  const isel=sel===d.id?" sel":"";
+  const g=`data-room="${d.room}"`;
+  const sy=d.y+(d.y>150?-22:24);
+  // appliance
+  let sym=d.n.includes("Fan")?`<g ${on?`style="transform-origin:${d.x}px ${d.y}px;animation:sp ${Math.max(.15,1.5-r.P/40)}s linear infinite"`:""}><path d="M${d.x} ${d.y-10}L${d.x} ${d.y+10}M${d.x-10} ${d.y}L${d.x+10} ${d.y}" stroke="${on?"var(--act)":"var(--gray)"}" stroke-width="3"/></g>`:
+   d.n==="Television"?`<rect x="${d.x-14}" y="${d.y-9}" width="28" height="18" rx="2" fill="${on?"#8cc0ff":"var(--line)"}" stroke="var(--ink)"/>`:
+   d.n==="Refrigerator"?`<rect x="${d.x-9}" y="${d.y-14}" width="18" height="28" rx="2" fill="var(--card)" stroke="var(--ink)"/><circle cx="${d.x+4}" cy="${d.y-6}" r="2" fill="${on?"var(--ok)":"var(--gray)"}"/>`:
+   `<circle cx="${d.x}" cy="${d.y}" r="8" fill="${on?"#ffe27a":"var(--card)"}" stroke="var(--ink)"/>`;
+  arch+=`<g ${g} class="hit${isel}" data-act="sel" data-id="${d.id}">${sym}<text x="${d.x}" y="${d.y+(d.y>150?-14:24)}" text-anchor="middle">${d.n.split(" ").slice(-1)[0]}</text>${d.outlet?`<rect x="${d.x+12}" y="${d.y+4}" width="7" height="7" fill="none" stroke="var(--ink)"/>`:""}</g>`;
+  // switch
+  const sx=d.x+(d.x<300?-26:26),sy2=d.y+(d.y>150?0:0);
+  arch+=`<g ${g} class="hit" data-act="tog" data-id="${d.id}" role="button" aria-label="SW${d.sw}"><rect x="${sx-14}" y="${sy2-10}" width="28" height="20" fill="transparent"/><circle cx="${sx-7}" cy="${sy2}" r="2"/><circle cx="${sx+7}" cy="${sy2}" r="2"/><line x1="${sx-7}" y1="${sy2}" x2="${sx+7}" y2="${a.on?sy2:sy2-8}" stroke="${a.on?"var(--ok)":"var(--open)"}" stroke-width="2"/><text x="${sx}" y="${sy2+13}" text-anchor="middle">SW${d.sw}</text></g>`;
+  // branch wire
+  if(S.mode==="parallel"){const dd=`M${jx} ${jy}H${d.x}V${d.y}`,fl=on?" flow":"";
+   const mx=Math.abs(d.x-jx)>30?(jx+d.x)/2:d.x,my=Math.abs(d.x-jx)>30?jy:(jy+d.y)/2;
+   wire+=`<g ${g} data-act="sel" data-id="${d.id}" class="hit${isel}"><path class="w pos${fl}" d="${dd}" style="stroke:${cl}"/><path class="w neg" d="${dd}" transform="translate(3 3)" style="opacity:${on?1:.5}"/>${zig(mx,my,cl,Math.abs(d.x-jx)>30)}<text x="${mx+8}" y="${my-8}">${d.R}Ω</text></g>`;
+  }
+ });
+ // trunks & JBs
+ if(S.mode==="parallel"){for(let k=1;k<=5;k++){const [jx,jy]=JB[k],on=c.jb[k].out>0;
+  wire+=`<g data-act="selj" data-id="JB${k}" class="hit${sel==="JB"+k?" sel":""}"><path class="w pos${on?" flow":""}" d="M${MDP[0]} ${MDP[1]}H${jx}V${jy}" style="opacity:${on?1:.35}"/><path class="w neg" d="M${MDP[0]} ${MDP[1]+8}H${jx+3}V${jy+3}" style="opacity:${on?1:.35}"/></g>`}
+ }else{
+  const pts=[MDP,...DEF.map(d=>[d.x,d.y]),[MDP[0],MDP[1]+8]];
+  const on=c.I>0;
+  wire+=`<path class="w pos${on?" flow":""}" d="M${pts.map(p=>p.join(" ")).join("L")}" style="stroke:${on?"var(--act)":"var(--open)"}"/>`;
+  DEF.forEach((d,i)=>{const a=ap[i];wire+=`<g data-room="${d.room}" class="hit" data-act="sel" data-id="${d.id}">${zig(d.x+18,d.y,col(a),1)}<text x="${d.x+8}" y="${d.y-8}">${d.R}Ω</text></g>`})}
+ for(let k=1;k<=5;k++){const [x,y]=JB[k],bad=Math.abs(c.jb[k].in-c.jb[k].out)>1e-9;
+  wire+=`<g class="hit${sel==="JB"+k?" sel":""}" data-act="selj" data-id="JB${k}"><rect x="${x-9}" y="${y-8}" width="18" height="16" fill="var(--card)" stroke="${bad?"var(--bad)":"var(--ok)"}" stroke-width="2"/><text x="${x}" y="${y+3}" text-anchor="middle" font-size="7">JB${k}</text></g>`}
+ const op=c.I>0;
+ const mdp=`<g class="hit${sel==="MDP"?" sel":""}" data-act="selj" data-id="MDP"><rect x="430" y="215" width="170" height="130" rx="6" fill="#0b1f3a" stroke="var(--act)" stroke-width="2"/><text x="515" y="232" text-anchor="middle" style="fill:#fff" font-weight="700">MAIN POWER</text><circle cx="470" cy="262" r="12" fill="none" stroke="#fff"/><path d="M466 262h8M470 258v8" stroke="#fff"/><text x="490" y="258" style="fill:#fff">${S.V} V DC</text><text x="490" y="272" style="fill:#fff">${f(c.I)} A</text><text x="440" y="300" style="fill:#fff">+ terminal</text><text x="440" y="316" style="fill:#fff">− terminal</text><circle cx="580" cy="226" r="4" fill="${op?"var(--ok)":"var(--open)"}"/><text x="515" y="336" text-anchor="middle" style="fill:#fff">${op?"ACTIVE":"OPEN"}</text></g>`;
+ return`<style>@keyframes sp{to{transform:rotate(360deg)}}</style><g id="plan"><g id="arch">${arch}${mdp}</g><g id="wire">${wire}</g></g>`;
+}
+function circuit(c){
+ let s="";const ap=S.apps;
+ if(S.mode==="parallel"){
+  s+=`<path d="M20 40H620M20 200H620" stroke="var(--act)" stroke-width="2" fill="none"/><text x="24" y="34">+ ${S.V} V</text><text x="24" y="216">−</text>`;
+  DEF.forEach((d,i)=>{const x=50+i*76,a=ap[i],r=c.r[i],cl=col(a);
+   s+=`<g class="hit${S.sel===d.id?" sel":""}" data-act="sel" data-id="${d.id}"><path d="M${x} 40V70M${x} 100V200" stroke="${cl}" stroke-width="2" fill="none"/><line x1="${x}" y1="70" x2="${x+(a.on?0:10)}" y2="${a.on?100:84}" stroke="${a.on?"var(--ok)":"var(--open)"}" stroke-width="2"/><rect x="${x-8}" y="120" width="16" height="44" fill="var(--card)" stroke="${cl}" stroke-width="2"/><text x="${x}" y="116" text-anchor="middle">SW${d.sw}</text><text x="${x}" y="228" text-anchor="middle">${d.R}Ω</text><text x="${x}" y="240" text-anchor="middle">${f(r.I)}A</text><text x="${x}" y="252" text-anchor="middle">${f(r.P,1)}W</text></g>`});
+ }else{
+  s+=`<path d="M20 70V30H620V70" stroke="var(--act)" stroke-width="2" fill="none"/><text x="24" y="22">+ ${S.V} V (loop)</text>`;
+  DEF.forEach((d,i)=>{const x=40+i*75,a=ap[i],r=c.r[i],cl=col(a);
+   s+=`<g class="hit${S.sel===d.id?" sel":""}" data-act="sel" data-id="${d.id}"><rect x="${x}" y="80" width="62" height="40" fill="var(--card)" stroke="${cl}" stroke-width="2"/><text x="${x+31}" y="96" text-anchor="middle">${d.R}Ω SW${d.sw}</text><text x="${x+31}" y="110" text-anchor="middle">${a.on&&!a.burned?"closed":"OPEN"}</text><text x="${x+31}" y="136" text-anchor="middle">${f(r.V)}V</text><text x="${x+31}" y="148" text-anchor="middle">${f(r.I)}A</text></g>`});
+ }
+ return s;
+}
+function badge(ok,na){const t=na?"NA":ok?"VERIFIED":"ERROR";return`<span class="b ${t}">${na?"NOT APPLICABLE":t}</span>`}
+function render(){
+ const c=compute(S.mode,S.apps,S.V);
+ $("#vl").textContent=S.V;$("#vs").value=S.V;
+ $("#app").className="v-"+S.view+(S.view==="split"?" split v-xray":"");
+ $("#views").style.gridTemplateColumns="";
+ $("#modeRow").innerHTML=["series","parallel"].map(m=>`<button data-act="mode" data-m="${m}" class="${S.mode===m?"on":""}">${m[0].toUpperCase()+m.slice(1)}</button>`).join("")+`<button data-act="all" data-v="1">All ON</button><button data-act="all" data-v="0">All OFF</button>`;
+ $("#svgPlan").innerHTML=plan(c);
+ $("#svgCir").innerHTML=circuit(c);
+ document.querySelectorAll("[data-room]").forEach(e=>e.classList.toggle("dim",S.room!=="all"&&e.dataset.room!==S.room));
+ $("#view").value=S.view;$("#room").value=S.room;
+ $("#tbl").innerHTML="<tr><th>Appliance</th><th>R Ω</th><th>I A</th><th>V</th><th>P W</th><th>State</th></tr>"+S.apps.map((a,i)=>{const d=DEF[i],r=c.r[i];
+  return`<tr><td>${d.n}</td><td>${a.R}</td><td>${f(r.I)}</td><td>${f(r.V)}</td><td>${f(r.P)}</td><td><button data-act="tog" data-id="${a.id}" class="${a.on?"on":""}" style="min-height:32px">${a.burned?"BURNED":a.on?"ON":"OFF"}</button></td></tr>`}).join("");
+ const pc=Math.abs(c.Ps-c.Pa)<1e-9&&Math.abs(c.Ps-c.pI2R)<1e-9&&Math.abs(c.Ps-c.pV2R)<1e-9;
+ const kcl=Object.values(c.jb).every(j=>Math.abs(j.in-j.out)<1e-9)&&(S.mode==="series"||Math.abs(c.mdpIn-c.mdpOut)<1e-9);
+ $("#ver").innerHTML=`<p>R<sub>eq</sub> = ${f(c.Req)} Ω · I<sub>total</sub> = ${f(c.I,3)} A · P = ${f(c.Ps)} W ${c.I===0?"· <b style='color:var(--open)'>circuit open</b>":""}</p>
+ <p>Ohm: I = V/R = ${S.V}/${f(c.Req)} = ${f(c.Req===Infinity?0:S.V/c.Req,3)} A</p>
+ <p>Power: V·I = ${f(c.Ps)} · ΣP = ${f(c.Pa)} · I²R = ${f(c.pI2R)} · V²/R = ${f(c.pV2R)} ${badge(pc)}</p>
+ <p>KCL: MDP in ${f(c.mdpIn,3)} A / out ${f(c.mdpOut,3)} A; JB1–JB5 ${badge(kcl)}</p>
+ <p>KVL: ${c.kvl==null?"floating open segments":"residual "+c.kvl.toExponential(1)+" V"} ${badge(c.kvl!=null&&c.kvl<1e-9,c.kvl==null)}</p>`;
+ let t="Tap an appliance, junction box or MAIN POWER to inspect it.";
+ if(S.sel){const i=DEF.findIndex(d=>d.id===S.sel);
+  if(i>=0){const d=DEF[i],r=c.r[i],a=S.apps[i];
+   t=`<b>${d.n}</b> (${d.room}, JB${d.jb}, SW${d.sw}) — ${a.burned?"burned out":a.on?"ON":"switch open"}<br>V=${f(r.V)} V · I=${f(r.I,3)} A · P=${f(r.P)} W · R=${a.R} Ω
+   <input type="range" min="1" max="100" value="${a.R}" data-act="res" data-id="${a.id}" aria-label="Resistance"><div class="row"><button data-act="burn" data-id="${a.id}">${a.burned?"Replace":"Burn out"}</button></div>`;}
+  else if(S.sel==="MDP")t=`<b>MAIN POWER</b>: ${S.V} V DC, ${f(c.I,3)} A, ${f(c.Ps)} W`;
+  else{const k=+S.sel.slice(2);t=`<b>${S.sel}</b>: in ${f(c.jb[k].in,3)} A, out ${f(c.jb[k].out,3)} A — KCL ${badge(Math.abs(c.jb[k].in-c.jb[k].out)<1e-9)}`}}
+ const keep=document.activeElement&&document.activeElement.type==="range"&&document.activeElement.dataset.act==="res";
+ if(!keep)$("#insp").innerHTML=t;
+ save();
+}
+/* ---------- Events ---------- */
+document.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t)return;const id=t.dataset.id,a=S.apps.find(x=>x.id===id);
+ switch(t.dataset.act){
+  case"mode":S.mode=t.dataset.m;break;
+  case"tog":a.on=!a.on;S.sel=id;break;
+  case"sel":case"selj":S.sel=id;break;
+  case"burn":a.burned=!a.burned;break;
+  case"all":S.apps.forEach(x=>x.on=t.dataset.v==="1");break;
+  case"reset":S=fresh();break;
+  default:return}
+ render()});
+document.addEventListener("input",e=>{const t=e.target;
+ if(t.id==="vs"){S.V=+t.value;render()}
+ if(t.dataset.act==="res"){S.apps.find(x=>x.id===t.dataset.id).R=+t.value;render()}});
+$("#view").onchange=e=>{S.view=e.target.value;render()};
+$("#room").onchange=e=>{S.room=e.target.value;render()};
+render();
+</script></body></html>
